@@ -71,7 +71,7 @@ UserManagementAPI/
 ### 1. Clone the Repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone 5. https://github.com/praneetrk/-UserManagementAPI.git
 ```
 
 ### 2. Navigate to the Project
