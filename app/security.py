@@ -18,6 +18,7 @@ ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 )
+REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 if not SECRET_KEY:
     raise ValueError("JWT_SECRET_KEY is missing from .env")
@@ -47,7 +48,29 @@ def create_access_token(data: dict):
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
-    to_encode.update({"exp": expire})
+    to_encode.update({
+        "exp": expire,
+        "token_type": "access"
+    })
+
+    return jwt.encode(
+        to_encode,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+
+def create_refresh_token(data: dict):
+    to_encode = data.copy()
+
+    expire = datetime.now(timezone.utc) + timedelta(
+        days=REFRESH_TOKEN_EXPIRE_DAYS
+    )
+
+    to_encode.update({
+        "exp": expire,
+        "token_type": "refresh"
+    })
 
     return jwt.encode(
         to_encode,
@@ -58,22 +81,59 @@ def create_access_token(data: dict):
 
 def verify_access_token(token: str):
     try:
-        return jwt.decode(
+        payload = jwt.decode(
             token,
             SECRET_KEY,
             algorithms=[ALGORITHM]
         )
 
+        if payload.get("token_type") != "access":
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid access token."
+            )
+
+        return payload
+
     except jwt.ExpiredSignatureError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token expired. Please log in again.",
+            status_code=401,
+            detail="Access token expired. Please refresh your token.",
             headers={"WWW-Authenticate": "Bearer"}
         )
 
     except jwt.InvalidTokenError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=401,
             detail="Invalid token.",
             headers={"WWW-Authenticate": "Bearer"}
+        )
+
+
+def verify_refresh_token(token: str):
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        if payload.get("token_type") != "refresh":
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid refresh token."
+            )
+
+        return payload
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401,
+            detail="Refresh token expired. Please log in again."
+        )
+
+    except jwt.InvalidTokenError:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid refresh token."
         )

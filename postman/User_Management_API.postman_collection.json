@@ -358,6 +358,17 @@
         }
       },
       "response": []
+    },
+    {
+      "name": "Refresh",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
     }
   ],
   "variable": [

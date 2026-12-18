@@ -8,7 +8,9 @@ from app.security import (
     hash_password,
     verify_password,
     create_access_token,
+    create_refresh_token,
     verify_access_token,
+    verify_refresh_token,
     oauth2_scheme
 )
 
@@ -141,7 +143,6 @@ def login(
     login_data: schemas.LoginRequest,
     db: Session = Depends(get_db)
 ):
-
     user = db.query(models.User).filter(
         models.User.email == login_data.email
     ).first()
@@ -156,18 +157,57 @@ def login(
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    access_token = create_access_token(
-        data={
-            "sub": str(user.id),
-            "role": user.role
-        }
-    )
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role
+    }
+
+    access_token = create_access_token(token_data)
+    refresh_token = create_refresh_token(token_data)
 
     return {
         "access_token": access_token,
+        "refresh_token": refresh_token,
         "token_type": "bearer"
     }
+@app.post("/refresh", response_model=schemas.TokenResponse)
+def refresh_token(
+    refresh_data: schemas.RefreshTokenRequest,
+    db: Session = Depends(get_db)
+):
+    payload = verify_refresh_token(refresh_data.refresh_token)
 
+    user_id = payload.get("sub")
+
+    if not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid refresh token payload"
+        )
+
+    user = db.query(models.User).filter(
+        models.User.id == int(user_id)
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found"
+        )
+
+    token_data = {
+        "sub": str(user.id),
+        "role": user.role
+    }
+
+    new_access_token = create_access_token(token_data)
+    new_refresh_token = create_refresh_token(token_data)
+
+    return {
+        "access_token": new_access_token,
+        "refresh_token": new_refresh_token,
+        "token_type": "bearer"
+    }
 
 # =========================
 # PROTECTED ROUTES
