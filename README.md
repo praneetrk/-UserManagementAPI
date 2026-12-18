@@ -201,3 +201,55 @@ Praneet Kawaldar
 
 **Project:** User Management CRUD APIs
 **Type:** Backend Development Internship Assignment
+## JWT Authentication
+
+The project uses JWT (JSON Web Token) authentication to secure user management APIs.
+
+### Authentication Flow
+
+1. Register a user using POST /users.
+2. Login using POST /login with email and password.
+3. The server verifies the password using bcrypt.
+4. If credentials are valid, the server generates a JWT access token.
+5. The token expires after 30 minutes.
+6. Protected APIs require the token in the Authorization header.
+
+### Protected Endpoints
+
+The following endpoints require Bearer Token authentication:
+
+- GET /users
+- GET /users/{user_id}
+- PUT /users/{user_id}
+- PATCH /users/{user_id}/status
+- DELETE /users/{user_id}
+
+Registration and login endpoints are publicly accessible.
+
+### Security Features
+
+- Password hashing using bcrypt.
+- JWT authentication using PyJWT.
+- Token expiration.
+- Bearer token verification.
+- Environment variables used for storing JWT secrets.
+- Passwords are never included in API responses or JWT payloads.
+
+### Login Request
+
+POST /login
+
+Example request:
+
+{
+    "email": "user@example.com",
+    "password": "your_password"
+}
+
+Successful login returns an access token.
+
+### Authorization Header
+
+Protected requests must include:
+
+Authorization: Bearer <access_token>

@@ -33,3 +33,11 @@ class UserUpdate(BaseModel):
     password: Optional[str] = Field(default=None, min_length=8)
 class UserStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(active|inactive)$")
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"

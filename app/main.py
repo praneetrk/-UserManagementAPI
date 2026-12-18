@@ -4,12 +4,18 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import engine, Base, get_db
 from app import models, schemas
-from app.security import hash_password
+from app.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    verify_access_token,
+    oauth2_scheme
+)
 
 app = FastAPI(
     title="User Management API",
-    description="Backend CRUD APIs for managing users",
-    version="1.0.0"
+    description="Backend CRUD APIs with JWT Authentication",
+    version="2.0.0"
 )
 
 
@@ -18,9 +24,56 @@ def startup():
     Base.metadata.create_all(bind=engine)
 
 
+# =========================
+# JWT AUTHENTICATION
+# =========================
+
+def get_current_user(
+    credentials=Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+):
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    token = credentials.credentials
+
+    payload = verify_access_token(token)
+
+    user_id = payload.get("sub")
+
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token payload",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    user = db.query(models.User).filter(
+        models.User.id == int(user_id)
+    ).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User associated with token not found",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    return user
+
+# =========================
+# PUBLIC ROUTES
+# =========================
+
 @app.get("/")
 def home():
-    return {"message": "User Management API is running successfully!"}
+    return {
+        "message": "User Management API is running successfully!"
+    }
 
 
 @app.get("/health/db")
@@ -29,13 +82,22 @@ def database_health():
         from sqlalchemy import text
         connection.execute(text("SELECT 1"))
 
-    return {"message": "MySQL database connected successfully!"}
+    return {
+        "message": "MySQL database connected successfully!"
+    }
 
 
-@app.post("/users", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
-def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
+# REGISTER USER
+@app.post(
+    "/users",
+    response_model=schemas.UserResponse,
+    status_code=status.HTTP_201_CREATED
+)
+def create_user(
+    user: schemas.UserCreate,
+    db: Session = Depends(get_db)
+):
 
-    # Check whether email already exists
     existing_user = db.query(models.User).filter(
         models.User.email == user.email
     ).first()
@@ -46,10 +108,8 @@ def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
             detail="Email already registered"
         )
 
-    # Hash the password
     hashed_password = hash_password(user.password)
 
-    # Create new user
     new_user = models.User(
         first_name=user.first_name,
         last_name=user.last_name,
@@ -64,26 +124,68 @@ def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
         db.add(new_user)
         db.commit()
         db.refresh(new_user)
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
             status_code=400,
             detail="Unable to create user. Email may already exist."
         )
-    
 
     return new_user
 
+
+# LOGIN USER
+@app.post("/login", response_model=schemas.TokenResponse)
+def login(
+    login_data: schemas.LoginRequest,
+    db: Session = Depends(get_db)
+):
+
+    user = db.query(models.User).filter(
+        models.User.email == login_data.email
+    ).first()
+
+    if not user or not verify_password(
+        login_data.password,
+        user.password
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    access_token = create_access_token(
+        data={
+            "sub": str(user.id),
+            "role": user.role
+        }
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer"
+    }
+
+
+# =========================
+# PROTECTED ROUTES
+# JWT REQUIRED
+# =========================
+
+# GET ALL USERS
 @app.get("/users", response_model=list[schemas.UserResponse])
 def get_all_users(
     skip: int = 0,
     limit: int = 10,
     search: str = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
+
     query = db.query(models.User)
 
-    # Search users by name or email
     if search:
         query = query.filter(
             (models.User.first_name.ilike(f"%{search}%")) |
@@ -91,12 +193,18 @@ def get_all_users(
             (models.User.email.ilike(f"%{search}%"))
         )
 
-    # Pagination
     users = query.offset(skip).limit(limit).all()
 
     return users
+
+
+# GET USER BY ID
 @app.get("/users/{user_id}", response_model=schemas.UserResponse)
-def get_user_by_id(user_id: int, db: Session = Depends(get_db)):
+def get_user_by_id(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
 
     user = db.query(models.User).filter(
         models.User.id == user_id
@@ -109,13 +217,17 @@ def get_user_by_id(user_id: int, db: Session = Depends(get_db)):
         )
 
     return user
+
+
+# UPDATE USER
 @app.put("/users/{user_id}", response_model=schemas.UserResponse)
 def update_user(
     user_id: int,
     user_data: schemas.UserUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
-    # Find the existing user
+
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
@@ -126,7 +238,6 @@ def update_user(
             detail="User not found"
         )
 
-    # Check whether the email belongs to another user
     existing_email = db.query(models.User).filter(
         models.User.email == user_data.email,
         models.User.id != user_id
@@ -138,20 +249,19 @@ def update_user(
             detail="Email already registered to another user"
         )
 
-    # Update user details
     user.first_name = user_data.first_name
     user.last_name = user_data.last_name
     user.email = user_data.email
     user.phone_number = user_data.phone_number
     user.role = user_data.role
 
-    # Update password only if provided
     if user_data.password:
         user.password = hash_password(user_data.password)
 
     try:
         db.commit()
         db.refresh(user)
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
@@ -160,12 +270,17 @@ def update_user(
         )
 
     return user
+
+
+# UPDATE USER STATUS
 @app.patch("/users/{user_id}/status", response_model=schemas.UserResponse)
 def update_user_status(
     user_id: int,
     status_data: schemas.UserStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
+
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
@@ -182,11 +297,16 @@ def update_user_status(
     db.refresh(user)
 
     return user
+
+
+# DELETE USER
 @app.delete("/users/{user_id}")
 def delete_user(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
 ):
+
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
