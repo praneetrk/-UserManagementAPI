@@ -203,8 +203,80 @@ Praneet Kawaldar
 **Type:** Backend Development Internship Assignment
 ## JWT Authentication
 
+## JWT Authentication
+
 The project uses JWT (JSON Web Token) authentication to secure user management APIs.
 
+### Authentication Flow
+
+1. Register a user using POST /users.
+2. Login using POST /login with email and password.
+3. The server verifies the password using bcrypt.
+4. If credentials are valid, the server generates an access token and a refresh token.
+5. The access token expires after 30 minutes.
+6. The refresh token expires after 7 days.
+7. When the access token expires, the client can use POST /refresh to obtain new tokens without logging in again.
+
+### Authentication Endpoints
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| /login | POST | Generate access and refresh tokens |
+| /refresh | POST | Generate new tokens using a valid refresh token |
+
+### Protected Endpoints
+
+The following endpoints require Bearer Token authentication:
+
+- GET /users
+- GET /users/{user_id}
+- PUT /users/{user_id}
+- PATCH /users/{user_id}/status
+- DELETE /users/{user_id}
+
+Registration and login endpoints are publicly accessible.
+
+### Security Features
+
+- Password hashing using bcrypt.
+- JWT authentication using PyJWT.
+- Access token expiration.
+- Refresh token expiration.
+- Refresh token validation and rotation.
+- Bearer token verification.
+- Environment variables used for storing JWT secrets.
+- Passwords are never included in API responses or JWT payloads.
+
+### Login Request
+
+POST /login
+
+Example request:
+
+{
+    "email": "user@example.com",
+    "password": "your_password"
+}
+
+Successful login returns an access token and refresh token.
+
+### Refresh Token Request
+
+POST /refresh
+
+Example request:
+
+{
+    "refresh_token": "<refresh_token>"
+}
+
+A valid refresh token returns a new access token and refresh token.
+
+### Authorization Header
+
+Protected requests must include:
+
+Authorization: Bearer <access_token>
 ### Authentication Flow
 
 1. Register a user using POST /users.
@@ -252,4 +324,4 @@ Successful login returns an access token.
 
 Protected requests must include:
 
-Authorization: Bearer <access_token>
+Authorization: Bearer <access_token>cd "$HOME\Desktop\UserManagementAPI"
